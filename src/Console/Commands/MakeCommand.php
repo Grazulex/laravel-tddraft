@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Grazulex\LaravelTddraft\Console\Commands;
 
 use Grazulex\LaravelTddraft\Services\StatusTracker;
+use Grazulex\LaravelTddraft\Support\DraftText;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -35,6 +36,20 @@ final class MakeCommand extends Command
         // Validate type
         if (! in_array($type, ['feature', 'unit'])) {
             $this->error('❌ Test type must be either "feature" or "unit"');
+
+            return self::FAILURE;
+        }
+
+        // The name becomes the file name: it needs at least one letter or digit
+        if (DraftText::studlyName($name) === '') {
+            $this->error('❌ The test name must contain letters or digits');
+
+            return self::FAILURE;
+        }
+
+        // The custom path must stay inside tests/TDDraft
+        if (is_string($customPath) && trim($customPath, '/') !== '' && ! DraftText::isSafeRelativePath(trim($customPath, '/'))) {
+            $this->error('❌ The --path option must be a relative path inside tests/TDDraft (no ".." or absolute path)');
 
             return self::FAILURE;
         }
@@ -110,8 +125,8 @@ final class MakeCommand extends Command
 
     private function generateFilename(string $name): string
     {
-        // Convert name to StudlyCase and add Test suffix
-        $filename = Str::studly($name);
+        // Convert name to StudlyCase (letters, digits and underscores only) and add Test suffix
+        $filename = DraftText::studlyName($name);
 
         // Ensure it ends with Test
         if (! Str::endsWith($filename, 'Test')) {
@@ -148,24 +163,17 @@ final class MakeCommand extends Command
         $stubPath = __DIR__ . '/stubs/test-template.stub';
         $template = File::get($stubPath);
 
-        // Replace template variables
-        $content = str_replace([
-            '{{name}}',
-            '{{uniqueRef}}',
-            '{{type}}',
-            '{{typeUcfirst}}',
-            '{{created}}',
-            '{{testName}}',
-            '{{description}}',
-        ], [
-            $name,
-            $uniqueRef,
-            $type,
-            $typeUcfirst,
-            $created,
-            $testName,
-            $description,
-        ], $template);
+        // Replace template variables in a single pass; the name goes in a doc comment
+        // and the description in a single-quoted string, so both are escaped
+        $content = strtr($template, [
+            '{{name}}' => DraftText::commentText($name),
+            '{{uniqueRef}}' => $uniqueRef,
+            '{{type}}' => $type,
+            '{{typeUcfirst}}' => $typeUcfirst,
+            '{{created}}' => $created,
+            '{{testName}}' => DraftText::singleQuoted($testName),
+            '{{description}}' => DraftText::singleQuoted($description),
+        ]);
 
         return "<?php\n\ndeclare(strict_types=1);\n\n" . $content;
     }

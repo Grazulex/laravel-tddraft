@@ -6,6 +6,7 @@ namespace Grazulex\LaravelTddraft\Console\Commands;
 
 use Exception;
 use Grazulex\LaravelTddraft\Services\StatusTracker;
+use Grazulex\LaravelTddraft\Support\DraftText;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -39,6 +40,12 @@ final class PromoteCommand extends Command
         $customClass = $this->option('class');
         $force = $this->option('force');
         $keepDraft = $this->option('keep-draft');
+
+        if (! DraftText::isReference($reference)) {
+            $this->error("❌ Invalid reference: {$reference} (expected tdd-YYYYMMDDHHIISS-XXXXXX)");
+
+            return self::FAILURE;
+        }
 
         // Find the draft test file
         $draftFile = $this->findDraftFile($reference);
@@ -189,7 +196,9 @@ final class PromoteCommand extends Command
         foreach ($files as $file) {
             if ($file->getExtension() === 'php') {
                 $content = File::get($file->getPathname());
-                if (str_contains($content, $reference)) {
+
+                // Match the draft's own "Reference:" header, not any mention of the reference
+                if (preg_match('/Reference:\s*' . preg_quote($reference, '/') . '(?![a-zA-Z0-9])/', $content) === 1) {
                     return $file->getPathname();
                 }
             }
@@ -284,6 +293,14 @@ final class PromoteCommand extends Command
     {
         $basePath = base_path("tests/{$targetDirectory}");
 
+        foreach (['--file' => $existingFile, '--new-file' => $newFile] as $option => $path) {
+            if ($path && ! DraftText::isSafeRelativePath($path)) {
+                $this->error("❌ The {$option} option must be a relative path inside tests/{$targetDirectory} (no \"..\" or absolute path)");
+
+                return null;
+            }
+        }
+
         if ($existingFile) {
             // Append to existing file
             $targetFile = $basePath . '/' . $existingFile;
@@ -323,8 +340,15 @@ final class PromoteCommand extends Command
 
             $className = $customClass ?: str_replace('.php', '', $fileName);
         } else {
-            // Generate file name from test name
-            $fileName = Str::studly($testInfo['name']) . 'Test.php';
+            // Generate file name from test name (letters, digits and underscores only)
+            $studlyName = DraftText::studlyName($testInfo['name']);
+            if ($studlyName === '') {
+                $this->error('❌ Could not build a file name from the test name: use --new-file');
+
+                return null;
+            }
+
+            $fileName = $studlyName . 'Test.php';
             $className = $customClass ?: str_replace('.php', '', $fileName);
         }
 
@@ -408,11 +432,12 @@ final class PromoteCommand extends Command
             // Create content without stub
             $content = $this->generatePromotedTestContent($testInfo);
         } else {
-            $content = File::get($stubPath);
-            $content = str_replace('{{testContent}}', $this->cleanTestContent($testInfo['test_content']), $content);
-            $content = str_replace('{{originalReference}}', $testInfo['reference'], $content);
-            $content = str_replace('{{originalName}}', $testInfo['name'], $content);
-            $content = str_replace('{{promotedDate}}', now()->format('Y-m-d H:i:s'), $content);
+            $content = strtr(File::get($stubPath), [
+                '{{testContent}}' => $this->cleanTestContent($testInfo['test_content']),
+                '{{originalReference}}' => $testInfo['reference'],
+                '{{originalName}}' => DraftText::commentText($testInfo['name']),
+                '{{promotedDate}}' => now()->format('Y-m-d H:i:s'),
+            ]);
         }
 
         File::put($targetPath['file'], $content);
@@ -478,6 +503,7 @@ final class PromoteCommand extends Command
     private function generatePromotedTestContent(array $testInfo): string
     {
         $cleanTestContent = $this->cleanTestContent($testInfo['test_content']);
+        $originalName = DraftText::commentText($testInfo['name']);
 
         return "<?php
 
@@ -487,7 +513,7 @@ declare(strict_types=1);
  * Promoted from TDDraft
  * 
  * Original Reference: {$testInfo['reference']}
- * Original Name: {$testInfo['name']}
+ * Original Name: {$originalName}
  * Promoted: " . now()->format('Y-m-d H:i:s') . "
  */
 
