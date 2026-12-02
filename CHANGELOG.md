@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.7.0] - 2026-12-02
+
+### Security
+
+- Draft names are sanitised (letters, digits and `_` only) and escaped in generated files.
+- `--path`, `--file` and `--new-file` refuse absolute paths and `..`.
+- `tdd:promote` requires a full reference, compared to the `Reference:` header.
+
+### Upgrade notes
+
+- A `/` in a draft name no longer creates a subdirectory: use `--path`.
+
 ## [v1.4.0] - 2026-10-08
 
 ### Changed
