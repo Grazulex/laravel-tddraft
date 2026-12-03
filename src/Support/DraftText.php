@@ -65,12 +65,6 @@ final class DraftText
             return false;
         }
 
-        foreach (preg_split('#[/\\\\]+#', $path) ?: [] as $segment) {
-            if ($segment === '..') {
-                return false;
-            }
-        }
-
-        return true;
+        return ! in_array('..', preg_split('#[/\\\\]+#', $path) ?: [], true);
     }
 }
