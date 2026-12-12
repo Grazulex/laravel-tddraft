@@ -130,11 +130,11 @@ final class ListCommand extends Command
         }
 
         // If no reference found, try to extract from group
-        if (($reference === '' || $reference === '0') && preg_match("/->group\([^)]*'(tdd-\d{14}-[a-zA-Z0-9]{6})'/", $content, $matches)) {
+        if ($reference === '' && preg_match("/->group\([^)]*'(tdd-\d{14}-[a-zA-Z0-9]{6})'/", $content, $matches)) {
             $reference = $matches[1];
         }
 
-        if ($reference === '' || $reference === '0') {
+        if ($reference === '') {
             return null; // Not a valid TDDraft file
         }
 
