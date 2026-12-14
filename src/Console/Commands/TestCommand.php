@@ -137,7 +137,7 @@ final class TestCommand extends Command
                 $name = trim($matches[1]);
             }
 
-            if ($reference !== '' && $reference !== '0') {
+            if ($reference !== '') {
                 $fileName = $file->getFilename();
                 $this->line("  🔖 <fg=cyan>{$reference}</> - <fg=white>{$name}</> (<fg=gray>{$fileName}</>)");
             }
