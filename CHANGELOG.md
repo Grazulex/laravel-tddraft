@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `tdd:list --status=` filters by recorded status (comma separated, `unknown` for tests without status); an invalid value fails with the list of valid ones (#41).
+- `tdd:list --reference=` filters by reference, case-insensitive partial match (#41).
+
 ## [v1.7.0] - 2026-12-02
 
 ### Security

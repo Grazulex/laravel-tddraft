@@ -193,6 +193,10 @@ php artisan tdd:list --type=feature
 # Filter by path
 php artisan tdd:list --path=Auth
 
+# Filter by status or by reference
+php artisan tdd:list --status=failed,error
+php artisan tdd:list --reference=tdd-20250727
+
 # Show detailed view with status information
 php artisan tdd:list --details
 ```
@@ -249,6 +253,8 @@ php artisan tdd:list [options]
 **Options:**
 - `--type=feature|unit` - Filter by test type
 - `--path=directory` - Filter by directory path
+- `--status=failed,error` - Filter by status, several values separated by commas (`red`, `passed`, `failed`, `error`, `skipped`, `incomplete`, `promoted`, `unknown` for tests without recorded status). Any other value is refused with exit code 1
+- `--reference=tdd-20250727` - Filter by reference (case-insensitive partial match)
 - `--details` - Show detailed view
 
 View and filter all draft tests with their current status.
@@ -290,11 +296,20 @@ php artisan tdd:list --type=unit
 php artisan tdd:list --path=Auth
 php artisan tdd:list --path=Api/V1
 
+# Filter by status (comma separated, case-insensitive)
+php artisan tdd:list --status=passed
+php artisan tdd:list --status=failed,error
+php artisan tdd:list --status=unknown   # tests without recorded status
+
+# Filter by reference (partial match)
+php artisan tdd:list --reference=tdd-20250727142530-Abc123
+php artisan tdd:list --reference=tdd-20250727   # every draft created on 2025-07-27
+
 # Show detailed view with status history
 php artisan tdd:list --details
 
-# Combine filters
-php artisan tdd:list --type=feature --path=Auth --details
+# Combine filters (all of them must match)
+php artisan tdd:list --type=feature --path=Auth --status=failed --details
 ```
 
 #### `tdd:test` Command Filters
@@ -357,6 +372,10 @@ php artisan tdd:list --details
 # 📊 ❌ Failed   - Needs attention
 # 📊 ⏭️ Skipped  - Review implementation
 # 📊 🎯 Promoted - Already moved to CI
+
+# Only the tests in a given status
+php artisan tdd:list --status=passed            # Ready for promotion
+php artisan tdd:list --status=failed,error      # Needs attention
 ```
 
 ### Reference-Based Operations
@@ -374,8 +393,8 @@ php artisan tdd:test --filter="tdd-20250727142530-Abc123"
 # Promote specific test
 php artisan tdd:promote tdd-20250727142530-Abc123
 
-# List to find references
-php artisan tdd:list | grep "tdd-"
+# Find a draft from (part of) its reference
+php artisan tdd:list --reference=Abc123
 ```
 
 ### Advanced Filtering Examples
@@ -389,10 +408,10 @@ php artisan tdd:test --filter="api"
 pest --testsuite=tddraft --group=feature | grep -i api
 
 # Batch operations on specific test types
-php artisan tdd:list --type=unit | grep "✅ Passed"  # Find unit tests ready for promotion
+php artisan tdd:list --type=unit --status=passed  # Find unit tests ready for promotion
 
 # Status tracking analysis
-php artisan tdd:list --details | grep "❌ Failed"   # Find tests needing attention
+php artisan tdd:list --status=failed,error --details  # Find tests needing attention
 ```
 
 ## 📚 Documentation
