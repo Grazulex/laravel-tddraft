@@ -66,4 +66,46 @@ final class DraftSandbox
 
         return $path;
     }
+
+    /**
+     * Install a fake vendor/bin/pest that prints some text, copies the given JUnit report
+     * to the --log-junit path, records its arguments in pest-arguments.json and exits with the given code
+     */
+    public static function fakePest(string $junitReport, int $exitCode = 0, string $consoleOutput = "FAKE PEST OUTPUT\n"): void
+    {
+        File::put(base_path('fake-junit.xml'), $junitReport);
+        File::put(base_path('fake-console-output.txt'), $consoleOutput);
+        File::ensureDirectoryExists(base_path('vendor/bin'));
+
+        $script = <<<'PHP'
+            #!/usr/bin/env php
+            <?php
+            $root = dirname(__DIR__, 2);
+            file_put_contents($root . '/pest-arguments.json', json_encode(array_slice($argv, 1)));
+            echo file_get_contents($root . '/fake-console-output.txt');
+            foreach ($argv as $argument) {
+                if (str_starts_with($argument, '--log-junit=')) {
+                    copy($root . '/fake-junit.xml', substr($argument, strlen('--log-junit=')));
+                }
+            }
+            exit(EXIT_CODE);
+
+            PHP;
+
+        File::put(base_path('vendor/bin/pest'), str_replace('EXIT_CODE', (string) $exitCode, $script));
+        chmod(base_path('vendor/bin/pest'), 0755);
+    }
+
+    /**
+     * Arguments received by the fake Pest binary
+     *
+     * @return list<string>
+     */
+    public static function fakePestArguments(): array
+    {
+        /** @var list<string> $arguments */
+        $arguments = json_decode(File::get(base_path('pest-arguments.json')), true);
+
+        return $arguments;
+    }
 }

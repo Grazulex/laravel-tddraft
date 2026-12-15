@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Grazulex\LaravelTddraft\Console\Commands;
 
+use Grazulex\LaravelTddraft\Console\Concerns\WritesJson;
 use Grazulex\LaravelTddraft\Services\StatusTracker;
 use Grazulex\LaravelTddraft\Support\StatusFormatter;
 use Illuminate\Console\Command;
@@ -11,12 +12,15 @@ use Illuminate\Support\Facades\File;
 
 final class ListCommand extends Command
 {
+    use WritesJson;
+
     protected $signature = 'tdd:list 
                            {--type= : Filter by test type (feature|unit)}
                            {--path= : Filter by directory path}
                            {--status= : Filter by status, comma separated (red|passed|failed|error|skipped|incomplete|promoted|unknown)}
                            {--reference= : Filter by reference (partial match)}
-                           {--details : Show detailed information}';
+                           {--details : Show detailed information}
+                           {--json : Output the list as JSON}';
 
     /**
      * Statuses accepted by --status ("unknown" matches tests without recorded status)
@@ -32,7 +36,11 @@ final class ListCommand extends Command
         $statusFilter = $this->parseStatusFilter();
 
         if ($statusFilter === false) {
-            $this->error('❌ ' . $this->invalidStatusMessage());
+            if ($this->option('json')) {
+                $this->writeJsonError($this->invalidStatusMessage());
+            } else {
+                $this->error('❌ ' . $this->invalidStatusMessage());
+            }
 
             return self::FAILURE;
         }
@@ -40,9 +48,19 @@ final class ListCommand extends Command
         $tddraftPath = base_path('tests/TDDraft');
 
         if (! File::exists($tddraftPath)) {
-            $this->warn('🔍 No TDDraft directory found. Run `php artisan tdd:init` first.');
+            if ($this->option('json')) {
+                $this->writeJsonError('No TDDraft directory found. Run `php artisan tdd:init` first.');
+            } else {
+                $this->warn('🔍 No TDDraft directory found. Run `php artisan tdd:init` first.');
+            }
 
             return self::FAILURE;
+        }
+
+        if ($this->option('json')) {
+            $this->writeJsonList($this->collectDrafts($tddraftPath), $statusFilter);
+
+            return self::SUCCESS;
         }
 
         $this->info('📋 TDDraft Tests List');
@@ -197,6 +215,53 @@ final class ListCommand extends Command
         }
 
         return $drafts;
+    }
+
+    /**
+     * Write the filtered drafts as a JSON document.
+     *
+     * @param  array<string, array{reference: string, name: string, type: string, file: string, path: string, created: ?string}>  $drafts
+     * @param  list<string>|null  $statusFilter
+     */
+    private function writeJsonList(array $drafts, ?array $statusFilter): void
+    {
+        $statusData = (new StatusTracker)->loadStatus();
+        $statuses = array_map(fn (array $info): string => $info['status'], $statusData);
+
+        $tests = [];
+        foreach ($this->applyFilters($drafts, $statuses, $statusFilter) as $draft) {
+            $tests[] = [
+                'reference' => $draft['reference'],
+                'name' => $draft['name'],
+                'type' => $draft['type'],
+                'status' => $statuses[$draft['reference']] ?? 'unknown',
+                'status_updated_at' => $statusData[$draft['reference']]['updated_at'] ?? null,
+                'file' => $draft['file'],
+                'path' => $draft['path'],
+                'created' => $draft['created'],
+            ];
+        }
+
+        $this->writeJson([
+            'total' => count($tests),
+            'filters' => [
+                'type' => $this->stringOption('type'),
+                'path' => $this->stringOption('path'),
+                'status' => $statusFilter,
+                'reference' => $this->stringOption('reference'),
+            ],
+            'tests' => $tests,
+        ]);
+    }
+
+    /**
+     * Value of a string option, null when absent or empty.
+     */
+    private function stringOption(string $name): ?string
+    {
+        $value = $this->option($name);
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /**

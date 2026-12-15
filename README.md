@@ -243,6 +243,7 @@ php artisan tdd:test [options]
 - `--coverage` - Generate coverage report
 - `--parallel` - Run tests in parallel
 - `--stop-on-failure` - Stop on first failure
+- `--json` - Print only a JSON summary of the run instead of the Pest output (see [JSON Output](#json-output))
 
 Runs draft tests with automatic status tracking.
 
@@ -256,6 +257,7 @@ php artisan tdd:list [options]
 - `--status=failed,error` - Filter by status, several values separated by commas (`red`, `passed`, `failed`, `error`, `skipped`, `incomplete`, `promoted`, `unknown` for tests without recorded status). Any other value is refused with exit code 1
 - `--reference=tdd-20250727` - Filter by reference (case-insensitive partial match)
 - `--details` - Show detailed view
+- `--json` - Print only the (filtered) list as JSON (see [JSON Output](#json-output))
 
 View and filter all draft tests with their current status.
 
@@ -412,6 +414,78 @@ php artisan tdd:list --type=unit --status=passed  # Find unit tests ready for pr
 
 # Status tracking analysis
 php artisan tdd:list --status=failed,error --details  # Find tests needing attention
+```
+
+### JSON Output
+
+`tdd:list --json` and `tdd:test --json` print a single JSON document on stdout and nothing else, for dashboards and CI. The keys are always present, in this order.
+
+```bash
+php artisan tdd:list --status=failed,error --json
+```
+```json
+{
+    "total": 1,
+    "filters": {
+        "type": null,
+        "path": null,
+        "status": ["failed", "error"],
+        "reference": null
+    },
+    "tests": [
+        {
+            "reference": "tdd-20250727142530-Abc123",
+            "name": "user can login",
+            "type": "feature",
+            "status": "failed",
+            "status_updated_at": "2025-07-27T14:30:00+00:00",
+            "file": "UserCanLoginTest.php",
+            "path": "Auth/UserCanLoginTest.php",
+            "created": "2025-07-27 14:25:30"
+        }
+    ]
+}
+```
+
+`status` is `unknown` and `status_updated_at` is `null` for a test without recorded status. All filters work with `--json`; `--details` has no effect.
+
+```bash
+php artisan tdd:test --json
+```
+```json
+{
+    "success": false,
+    "exit_code": 1,
+    "filter": null,
+    "summary": {
+        "total": 2,
+        "passed": 1,
+        "failed": 1,
+        "error": 0,
+        "skipped": 0
+    },
+    "tests": [
+        {
+            "reference": "tdd-20250727142530-Abc123",
+            "name": "it user can login",
+            "file": "tests/TDDraft/Auth/UserCanLoginTest.php",
+            "status": "failed",
+            "time": 0.021
+        }
+    ]
+}
+```
+
+One entry per Pest test case, read from Pest's JUnit report: `status` is `passed`, `failed`, `error` or `skipped`, `time` is in seconds, `reference` is `null` when the test case cannot be linked to a draft. The exit code is the one of Pest, as without `--json`. Status tracking still happens.
+
+On error (invalid `--status`, no `tests/TDDraft` directory, Pest not installed), the output is `{"error": "<message>"}` with exit code 1.
+
+```bash
+# References of the draft tests that are not green
+php artisan tdd:test --json | jq -r '.tests[] | select(.status != "passed") | .reference'
+
+# Number of failed drafts, for a dashboard
+php artisan tdd:list --status=failed --json | jq '.total'
 ```
 
 ## 📚 Documentation
