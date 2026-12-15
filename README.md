@@ -496,12 +496,12 @@ For detailed documentation, examples, and advanced usage, please visit our compr
 
 ### Quick Links:
 - 📚 [Full Documentation](https://github.com/Grazulex/laravel-tddraft/wiki)
-- 🚀 [Quick Start Guide](https://github.com/Grazulex/laravel-tddraft/wiki/Quick-Start)
+- 🚀 [Installation & Quick Start](https://github.com/Grazulex/laravel-tddraft/wiki/Installation)
 - 🔧 [Configuration](https://github.com/Grazulex/laravel-tddraft/wiki/Configuration)
 - 💡 [Advanced Examples](https://github.com/Grazulex/laravel-tddraft/wiki/Examples)
 - 🎯 [Best Practices](https://github.com/Grazulex/laravel-tddraft/wiki/Best-Practices)
-- 🧪 [Test Templates](https://github.com/Grazulex/laravel-tddraft/wiki/Templates)
-- 📊 [Coverage & Reporting](https://github.com/Grazulex/laravel-tddraft/wiki/Coverage)
+- 🧪 [Generated Test Structure](https://github.com/Grazulex/laravel-tddraft/wiki/Commands#generated-test-structure)
+- 📊 [Coverage & JSON Reporting (`tdd:test`)](https://github.com/Grazulex/laravel-tddraft/wiki/Commands#3-tddtest---run-draft-tests)
 
 ## 💡 Examples
 
