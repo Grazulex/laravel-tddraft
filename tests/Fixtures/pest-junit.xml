@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="7" assertions="3" errors="1" failures="1" skipped="3" time="0.026009">
+    <testsuite name="Tests\TDDraft\LoginTest" file="tests/TDDraft/LoginTest.php" tests="2" assertions="2" errors="0" failures="0" skipped="0" time="0.008705">
+      <testcase name="it remembers the user" file="tests/TDDraft/LoginTest.php::it remembers the user" class="Tests\TDDraft\LoginTest" classname="Tests.TDDraft.LoginTest" assertions="1" time="0.007948"/>
+      <testcase name="it user can login" file="tests/TDDraft/LoginTest.php::it user can login" class="Tests\TDDraft\LoginTest" classname="Tests.TDDraft.LoginTest" assertions="1" time="0.000757"/>
+    </testsuite>
+    <testsuite name="Tests\TDDraft\PriceTest" file="tests/TDDraft/PriceTest.php" tests="3" assertions="0" errors="0" failures="0" skipped="3" time="0.012145">
+      <testcase name="it price is rounded" file="tests/TDDraft/PriceTest.php::it price is rounded" class="Tests\TDDraft\PriceTest" classname="Tests.TDDraft.PriceTest" assertions="0" time="0.010596">
+        <skipped/>
+      </testcase>
+      <testcase name="it price is computed" file="tests/TDDraft/PriceTest.php::it price is computed" class="Tests\TDDraft\PriceTest" classname="Tests.TDDraft.PriceTest" assertions="0" time="0.001029">
+        <skipped/>
+      </testcase>
+      <testcase name="it price has vat" file="tests/TDDraft/PriceTest.php::it price has vat" class="Tests\TDDraft\PriceTest" classname="Tests.TDDraft.PriceTest" assertions="0" time="0.000519">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\TDDraft\ErrorTest" file="tests/TDDraft/ErrorTest.php" tests="1" assertions="0" errors="1" failures="0" skipped="0" time="0.003141">
+      <testcase name="order total" file="tests/TDDraft/ErrorTest.php::order total" class="Tests\TDDraft\ErrorTest" classname="Tests.TDDraft.ErrorTest" assertions="0" time="0.003141">
+        <error type="RuntimeException">order totalRuntimeException: Boom
+at tests/TDDraft/ErrorTest.php:6</error>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\TDDraft\Auth\LogoutTest" file="tests/TDDraft/Auth/LogoutTest.php" tests="1" assertions="1" errors="0" failures="1" skipped="0" time="0.002017">
+      <testcase name="it user can logout" file="tests/TDDraft/Auth/LogoutTest.php::it user can logout" class="Tests\TDDraft\Auth\LogoutTest" classname="Tests.TDDraft.Auth.LogoutTest" assertions="1" time="0.002017">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">it user can logoutFailed asserting that false is true.
+at tests/TDDraft/Auth/LogoutTest.php:6</failure>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

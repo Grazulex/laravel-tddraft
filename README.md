@@ -245,7 +245,7 @@ php artisan tdd:test [options]
 - `--stop-on-failure` - Stop on first failure
 - `--json` - Print only a JSON summary of the run instead of the Pest output (see [JSON Output](#json-output))
 
-Runs draft tests with automatic status tracking.
+Runs draft tests with automatic status tracking. Statuses come from Pest's JUnit report: each draft gets the worst status of the tests that ran (`error`, then `failed`, then `skipped` — incomplete and todo tests are reported as skipped — then `passed`). The console output is only read, for passed and failed tests, when Pest writes no report.
 
 ### 4. `tdd:list` - Review Phase (Manage Tests)
 ```bash
