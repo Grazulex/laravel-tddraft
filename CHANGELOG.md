@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `tdd:test` records statuses from Pest's JUnit report again: test cases are matched to their draft by file, then Pest class, then name (Pest's `it ` prefix included), and `<failure>`, `<error>` and `<skipped>` give `failed`, `error` and `skipped`. A draft takes the worst status of its tests. The console output is only read when Pest writes no report, and a test name shared by several drafts no longer gives the result to the wrong one (#54).
+
 ## [v1.8.0] - 2026-12-15
 
 ### Added

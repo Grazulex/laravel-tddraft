@@ -98,11 +98,14 @@ final class TestCommand extends Command
             $output .= $buffer;
         });
 
+        // The JUnit report is the source of truth, null when Pest wrote no readable report
+        $tests = $tempJsonFile !== false ? $this->readJUnitTestCases($tempJsonFile) : null;
+
         // Update test statuses based on results
-        $this->updateTestStatuses($output, $tempJsonFile !== false ? $tempJsonFile : null, $statusTracker);
+        $this->updateTestStatuses($output, $tests, $statusTracker);
 
         if ($json) {
-            $this->writeJsonResults($exitCode, $tempJsonFile !== false ? $tempJsonFile : null);
+            $this->writeJsonResults($exitCode, $tests ?? []);
         } elseif ($exitCode === 0) {
             $this->newLine();
             $this->info('✅ TDDraft tests completed successfully!');
@@ -167,33 +170,73 @@ final class TestCommand extends Command
 
     /**
      * Update test statuses based on test results.
+     *
+     * The JUnit report is used when Pest wrote one, the console output is only a fallback.
+     *
+     * @param  list<array{reference: ?string, name: string, file: ?string, status: 'passed'|'failed'|'error'|'skipped', time: float}>|null  $tests
      */
-    private function updateTestStatuses(string $output, ?string $jsonFile, StatusTracker $statusTracker): void
+    private function updateTestStatuses(string $output, ?array $tests, StatusTracker $statusTracker): void
     {
         if (! config('tddraft.status_tracking.enabled', true)) {
             return;
         }
 
-        // Get mapping of test names to references from TDDraft files
-        $testToRefMapping = $this->buildTestToReferenceMapping();
+        $results = [];
 
-        // Parse test results from output
-        $this->parseTestResultsFromOutput($output, $statusTracker, $testToRefMapping);
+        if ($tests !== null) {
+            foreach ($tests as $test) {
+                if ($test['reference'] !== null) {
+                    $results[] = ['reference' => $test['reference'], 'status' => $test['status']];
+                }
+            }
+        } else {
+            $results = $this->parseTestResultsFromOutput($output);
+        }
 
-        // If we have a JUnit XML file, parse that too
-        if ($jsonFile && file_exists($jsonFile)) {
-            $this->parseJUnitResults($jsonFile, $statusTracker, $testToRefMapping);
+        foreach ($this->statusesByReference($results) as $reference => $status) {
+            $statusTracker->updateTestStatus($reference, $status);
+
+            if (! $this->option('json')) {
+                $this->line("  🔄 Updated status: {$reference} -> {$status}");
+            }
         }
     }
 
     /**
+     * Status of each draft: the worst status of its tests (error, then failed, then skipped, then passed).
+     *
+     * @param  list<array{reference: string, status: string}>  $results
+     *
+     * @return array<string, string>
+     */
+    private function statusesByReference(array $results): array
+    {
+        $severity = ['passed' => 0, 'skipped' => 1, 'failed' => 2, 'error' => 3];
+        $statuses = [];
+
+        foreach ($results as $result) {
+            $current = $statuses[$result['reference']] ?? null;
+
+            if ($current === null || ($severity[$result['status']] ?? 0) > ($severity[$current] ?? 0)) {
+                $statuses[$result['reference']] = $result['status'];
+            }
+        }
+
+        return $statuses;
+    }
+
+    /**
      * Build mapping between test names and their references by reading TDDraft files.
+     *
+     * Names are normalized (see normalizeTestName()). A name found in several drafts
+     * is left out, since it cannot tell which draft a result belongs to.
      *
      * @return array<string, string>
      */
     private function buildTestToReferenceMapping(): array
     {
         $mapping = [];
+        $ambiguous = [];
         $tddraftPath = base_path('tests/TDDraft');
 
         if (! File::exists($tddraftPath)) {
@@ -210,19 +253,44 @@ final class TestCommand extends Command
             $content = File::get($file->getPathname());
 
             // Extract reference from comments
-            if (preg_match('/Reference:\s*(tdd-\d{14}-[a-zA-Z0-9]{6})/', $content, $refMatches)) {
-                $reference = $refMatches[1];
+            if (! preg_match('/Reference:\s*(tdd-\d{14}-[a-zA-Z0-9]{6})/', $content, $refMatches)) {
+                continue;
+            }
 
-                // Extract test names (it() calls)
-                if (preg_match_all('/it\s*\(\s*[\'"]([^\'"]+)[\'"]/', $content, $testMatches)) {
-                    foreach ($testMatches[1] as $testName) {
-                        $mapping[trim($testName)] = $reference;
-                    }
+            $reference = $refMatches[1];
+
+            // Extract test names (it() and test() calls)
+            if (! preg_match_all('/\b(?:it|test)\s*\(\s*([\'"])(.+?)\1/', $content, $testMatches)) {
+                continue;
+            }
+
+            foreach ($testMatches[2] as $description) {
+                $name = $this->normalizeTestName($description);
+
+                if (isset($ambiguous[$name])) {
+                    continue;
                 }
+
+                if (isset($mapping[$name]) && $mapping[$name] !== $reference) {
+                    unset($mapping[$name]);
+                    $ambiguous[$name] = true;
+
+                    continue;
+                }
+
+                $mapping[$name] = $reference;
             }
         }
 
         return $mapping;
+    }
+
+    /**
+     * Test name without the "it " prefix Pest adds to it() descriptions.
+     */
+    private function normalizeTestName(string $name): string
+    {
+        return (string) preg_replace('/^it\s+/', '', trim($name));
     }
 
     /**
@@ -310,92 +378,40 @@ final class TestCommand extends Command
     }
 
     /**
-     * Parse test results from console output.
+     * Parse test results from console output, when Pest wrote no JUnit report.
      *
-     * @param  array<string, string>  $testToRefMapping
+     * Only passed (✓) and failed (⨯) lines are recognised.
+     *
+     * @return list<array{reference: string, status: string}>
      */
-    private function parseTestResultsFromOutput(string $output, StatusTracker $statusTracker, array $testToRefMapping): void
+    private function parseTestResultsFromOutput(string $output): array
     {
-        $lines = explode("\n", $output);
+        $testToRefMapping = $this->buildTestToReferenceMapping();
+        $results = [];
 
-        foreach ($lines as $line) {
-            // Look for test result lines - Pest format: "  ✓ test name" or "  ⨯ test name"
-            if (preg_match('/^\s*✓\s+it\s+(.+?)(?:\s+\d+\.\d+s)?$/', $line, $matches)) {
-                $testName = trim($matches[1]);
+        foreach (preg_split('/\R/', $output) ?: [] as $line) {
+            // Pest format: "  ✓ it test name   0.01s  " or "  ⨯ it test name"
+            if (! preg_match('/^\s*(✓|⨯)\s+(.+?)(?:\s+\d+(?:\.\d+)?m?s)?\s*$/u', $line, $matches)) {
+                continue;
+            }
 
-                if (isset($testToRefMapping[$testName])) {
-                    $reference = $testToRefMapping[$testName];
-                    $status = 'passed';
-                    $statusTracker->updateTestStatus($reference, $status);
+            $reference = $testToRefMapping[$this->normalizeTestName($matches[2])] ?? null;
 
-                    if (! $this->option('json')) {
-                        $this->line("  🔄 Updated status: {$reference} -> {$status}");
-                    }
-                }
-            } elseif (preg_match('/^\s*⨯\s+it\s+(.+?)(?:\s+\d+\.\d+s)?$/', $line, $matches)) {
-                $testName = trim($matches[1]);
-
-                if (isset($testToRefMapping[$testName])) {
-                    $reference = $testToRefMapping[$testName];
-                    $status = 'failed';
-                    $statusTracker->updateTestStatus($reference, $status);
-
-                    if (! $this->option('json')) {
-                        $this->line("  🔄 Updated status: {$reference} -> {$status}");
-                    }
-                }
+            if ($reference !== null) {
+                $results[] = ['reference' => $reference, 'status' => $matches[1] === '✓' ? 'passed' : 'failed'];
             }
         }
-    }
 
-    /**
-     * Parse JUnit XML results.
-     *
-     * @param  array<string, string>  $testToRefMapping
-     */
-    private function parseJUnitResults(string $xmlFile, StatusTracker $statusTracker, array $testToRefMapping): void
-    {
-        try {
-            $xml = simplexml_load_file($xmlFile);
-            if ($xml === false) {
-                return;
-            }
-
-            $testcases = $xml->xpath('//testcase');
-            if (! $testcases) {
-                return;
-            }
-
-            foreach ($testcases as $testcase) {
-                $name = (string) $testcase['name'];
-
-                // Look for reference in mapping first
-                if (isset($testToRefMapping[$name])) {
-                    $reference = $testToRefMapping[$name];
-
-                    // Determine status
-                    $status = 'passed';
-                    if ($testcase->failure || $testcase->error) {
-                        $status = $testcase->error ? 'error' : 'failed';
-                    } elseif ($testcase->skipped) {
-                        $status = 'skipped';
-                    }
-
-                    $statusTracker->updateTestStatus($reference, $status);
-                }
-            }
-        } catch (Exception) {
-            // Silent fail - we'll have console output parsing as fallback
-        }
+        return $results;
     }
 
     /**
      * Write the results of the run as a JSON document.
+     *
+     * @param  list<array{reference: ?string, name: string, file: ?string, status: 'passed'|'failed'|'error'|'skipped', time: float}>  $tests
      */
-    private function writeJsonResults(int $exitCode, ?string $junitFile): void
+    private function writeJsonResults(int $exitCode, array $tests): void
     {
-        $tests = $junitFile !== null ? $this->readJUnitTestCases($junitFile) : [];
-
         $summary = ['total' => count($tests), 'passed' => 0, 'failed' => 0, 'error' => 0, 'skipped' => 0];
         foreach ($tests as $test) {
             $summary[$test['status']]++;
@@ -415,12 +431,14 @@ final class TestCommand extends Command
     /**
      * Read every test case of a JUnit report, with the reference of its draft.
      *
-     * @return list<array{reference: ?string, name: string, file: ?string, status: 'passed'|'failed'|'error'|'skipped', time: float}>
+     * A test case belongs to the draft of its file, then of its Pest class, then of its name.
+     *
+     * @return list<array{reference: ?string, name: string, file: ?string, status: 'passed'|'failed'|'error'|'skipped', time: float}>|null Null when the report is missing or unreadable
      */
-    private function readJUnitTestCases(string $xmlFile): array
+    private function readJUnitTestCases(string $xmlFile): ?array
     {
         if (! is_file($xmlFile) || filesize($xmlFile) === 0) {
-            return [];
+            return null;
         }
 
         $previous = libxml_use_internal_errors(true);
@@ -436,7 +454,7 @@ final class TestCommand extends Command
         }
 
         if (! is_array($testcases)) {
-            return [];
+            return null;
         }
 
         $drafts = $this->buildDraftReferenceIndex();
@@ -452,8 +470,7 @@ final class TestCommand extends Command
 
             $reference = ($file !== null ? $drafts['files'][$file] ?? null : null)
                 ?? $drafts['classes'][$class]
-                ?? $nameMapping[$name]
-                ?? $nameMapping[(string) preg_replace('/^it\s+/', '', $name)]
+                ?? $nameMapping[$this->normalizeTestName($name)]
                 ?? null;
 
             $status = 'passed';
