@@ -1,0 +1,14 @@
+feature: User authentication
+
+scenario: User can login
+given:
+  - a user exists:
+      email: john@example.com
+      password: secret
+when:
+  - I post to "/login" with:
+      email: john@example.com
+      password: secret
+then:
+  - I expect status: 200
+  - I expect to see: Dashboard

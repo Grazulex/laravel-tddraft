@@ -1,0 +1,15 @@
+/**
+ * TDDraft Test: {{name}}
+ *
+ * Reference: {{uniqueRef}}
+ * Type: {{type}}
+ * Created: {{created}}
+ *
+ * Generated from a spec file.{{feature}}
+ * When ready, promote this test to tests/{{typeUcfirst}}/ directory.
+ */
+{{uses}}
+it('{{testName}}', function (): void {
+{{body}}
+})
+->group('tddraft', '{{type}}', '{{uniqueRef}}');
