@@ -1,0 +1,8 @@
+feature: User authentication
+
+scenario: Guest is redirected from the dashboard
+when:
+  - I get "/dashboard"
+then:
+  - I expect status: 302
+  - I expect redirect to: /login
